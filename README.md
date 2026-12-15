@@ -1,1 +1,1 @@
-This repository does not contain the Geolife file dataset that was used for training and testing the data due to the file size being too large
+This repository does not contain the Geolife file dataset that was used for training and testing the data due to the file size being too large. The Kaggle link will be referenced in the presentation slides.
