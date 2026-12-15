@@ -1,8 +1,7 @@
-
-
 import base64
 import getpass
 import io
+import json
 import os
 import sys
 from pathlib import Path
@@ -23,19 +22,19 @@ from sklearn.metrics import (accuracy_score, classification_report,
                              precision_recall_fscore_support)
 
 
-# 0. CONFIGURATION
-
+# Configuration
 try:
-    BASE_DIR = Path(__file__).resolve().parent         
+    BASE_DIR = Path(__file__).resolve().parent
 except NameError:
-    BASE_DIR = Path(os.getcwd())                       
+    BASE_DIR = Path(os.getcwd())
 
 GEOLIFE_CSV = BASE_DIR / "geolife_public_dataset_final.csv"
 GROUP_CSV = BASE_DIR / "Group_Dataset.csv"
 OUT_DIR = BASE_DIR / "outputs"
 OUT_DIR.mkdir(exist_ok=True)
 
-REENCRYPT = False 
+ENCRYPT_REPORT = False
+REENCRYPT = False
 
 FEATURES = [
     "mean_speed_mps", "max_speed_mps", "min_speed_mps", "std_speed_mps",
@@ -44,31 +43,26 @@ FEATURES = [
     "mean_turning_magnitude_degrees", "max_turning_magnitude_degrees",
 ]
 TARGET = "activity"
-GROUP_COL = "activity_interval_id"         
+GROUP_COL = "activity_interval_id"
 CLASSES = ["walking", "running", "cycling"]
 SEED = 42
 
 
-# 1. PASSWORD-BASED ENCRYPTION HELPERS
-#    File layout:  MAGIC (8 bytes) | salt (16 bytes) | Fernet token
-#    The password is never written anywhere; only the random salt is stored.
-
+# Password-based encryption
 MAGIC = b"HARENC1\n"
 SALT_LEN = 16
 
 
 class DecryptionError(Exception):
-    """Wrong password, or the encrypted file is damaged / not one of ours."""
+    pass
 
 
 def die(msg: str):
-    """Stop the whole script with a clear message (no long traceback)."""
     print(f"\n[ERROR] {msg}", file=sys.stderr)
     raise SystemExit(1)
 
 
 def ask_password(prompt: str) -> str:
-    """Prompt without echo. Falls back to visible input if the console can't hide it."""
     try:
         return getpass.getpass(prompt)
     except Exception:
@@ -94,8 +88,8 @@ def decrypt_bytes(blob: bytes, password: str) -> bytes:
     try:
         return Fernet(derive_key(password, salt)).decrypt(token)
     except InvalidToken:
-        # Fernet authenticates the data, so a wrong password and a corrupted/tampered
-        # file are indistinguishable - both fail here.
+
+
         raise DecryptionError("Wrong password, or the file has been damaged or tampered with.")
 
 
@@ -106,11 +100,10 @@ def write_atomic(path: Path, data: bytes) -> None:
 
 
 def enc_path_for(csv_path: Path) -> Path:
-    return csv_path.with_suffix(csv_path.suffix + ".enc")     
+    return csv_path.with_suffix(csv_path.suffix + ".enc")
 
 
 def read_encrypted_csv(enc_path: Path, password: str) -> pd.DataFrame:
-    """Decrypt in memory only - plaintext is never written to disk."""
     try:
         plain = decrypt_bytes(enc_path.read_bytes(), password)
     except DecryptionError as e:
@@ -122,13 +115,6 @@ def read_encrypted_csv(enc_path: Path, password: str) -> pd.DataFrame:
 
 
 def get_password_and_prepare(csv_paths) -> str:
-    """
-    Ask for the password and make sure an encrypted .enc copy of every CSV exists.
-      - No .enc files yet  -> ask for a NEW password (typed twice to avoid typos).
-      - .enc files exist   -> ask for the password and verify it on an existing file
-                              before anything else is written.
-    Original CSVs are only ever read, never modified or deleted.
-    """
     for c in csv_paths:
         if not c.exists() and not enc_path_for(c).exists():
             die(f"Dataset not found: {c}")
@@ -139,7 +125,7 @@ def get_password_and_prepare(csv_paths) -> str:
         password = ask_password("Enter dataset password: ")
         if not password:
             die("Password cannot be empty.")
-      
+
         try:
             decrypt_bytes(existing[0].read_bytes(), password)
         except DecryptionError as e:
@@ -173,9 +159,8 @@ def save_encrypted_model(model, path: Path, password: str) -> None:
     print(f"[crypto] Saved encrypted model: {path.name}")
 
 
-#2. LOAD (DECRYPT) + CLEAN
-
-PASSWORD = get_password_and_prepare([GEOLIFE_CSV, GROUP_CSV])   # held in memory only
+# Load and clean data
+PASSWORD = get_password_and_prepare([GEOLIFE_CSV, GROUP_CSV])
 geo = read_encrypted_csv(enc_path_for(GEOLIFE_CSV), PASSWORD)
 group = read_encrypted_csv(enc_path_for(GROUP_CSV), PASSWORD)
 
@@ -197,8 +182,7 @@ print("\nGeoLife class counts:\n", geo[TARGET].value_counts())
 print("\nGroup class counts:\n", group[TARGET].value_counts())
 
 
-# 3. TRAIN / VALIDATION / TEST SPLIT (70 / 15 / 15)
-
+# Train / validation / test split
 rng = np.random.default_rng(SEED)
 split_of_group = {}
 for act, sub in geo.groupby(TARGET):
@@ -225,9 +209,8 @@ X_val, y_val = val[FEATURES], val[TARGET]
 X_test, y_test = test[FEATURES], test[TARGET]
 
 
-#4. PLOT STYLE + CHART FUNCTIONS
-
-ALL_CLASSES = ["cycling", "running", "walking"]          # fixed order for every chart
+# Chart style and functions
+ALL_CLASSES = ["cycling", "running", "walking"]
 COLORS = {"cycling": "#2563EB", "running": "#F59E0B", "walking": "#16A34A"}
 INK, MUTED, GRID, PANEL = "#0F172A", "#334155", "#E2E8F0", "#F8FAFC"
 
@@ -318,7 +301,6 @@ def plot_counts(y_true, y_pred, title, fname):
 
 
 def plot_confidence(proba, pred_labels):
-    """Top predicted probability for every test row, coloured by predicted activity."""
     conf = proba.max(axis=1)
     x = np.arange(1, len(conf) + 1)
     fig, ax = plt.subplots(figsize=(11, 5.2))
@@ -337,7 +319,6 @@ def plot_confidence(proba, pred_labels):
 
 
 def plot_actual_vs_pred_strip(y_true, y_pred):
-    """Two-row colour strip: actual (bottom) vs predicted (top) for each test row."""
     code = {c: i for i, c in enumerate(ALL_CLASSES)}
     grid = np.array([[code[v] for v in y_true], [code[v] for v in y_pred]])
     cmap = ListedColormap([COLORS[c] for c in ALL_CLASSES])
@@ -355,20 +336,32 @@ def plot_actual_vs_pred_strip(y_true, y_pred):
     save(fig, "actual_vs_predicted.png")
 
 
+report_texts = []
+
+
 def report(y_true, y_pred, title):
-    print(f"\n===== {title} =====")
-    print(f"Accuracy: {accuracy_score(y_true, y_pred):.4f} | "
-          f"Macro F1: {f1_score(y_true, y_pred, labels=ALL_CLASSES, average='macro', zero_division=0):.4f}")
-    print(classification_report(y_true, y_pred, labels=ALL_CLASSES, zero_division=0, digits=3))
+    acc = accuracy_score(y_true, y_pred)
+    summary = pd.DataFrame(
+        {avg: precision_recall_fscore_support(y_true, y_pred, labels=ALL_CLASSES, average=avg, zero_division=0)[:3]
+         for avg in ("macro", "weighted")},
+        index=["precision", "recall", "f1-score"],
+    ).round(4)
+    cm = pd.DataFrame(confusion_matrix(y_true, y_pred, labels=ALL_CLASSES),
+                      index=[f"true_{c}" for c in ALL_CLASSES],
+                      columns=[f"pred_{c}" for c in ALL_CLASSES])
+    text = (
+        f"===== {title} =====\n"
+        f"Accuracy: {acc:.4f}  ({int(round(acc * len(y_true)))}/{len(y_true)} correct)\n\n"
+        f"Precision / Recall / F1 (averaged):\n{summary.to_string()}\n\n"
+        f"Classification report:\n"
+        f"{classification_report(y_true, y_pred, labels=ALL_CLASSES, zero_division=0, digits=3)}\n"
+        f"Confusion matrix (rows = true, columns = predicted):\n{cm.to_string()}\n"
+    )
+    print("\n" + text)
+    report_texts.append(text)
 
 
-# =============================================================================
-# 5. RANDOM FOREST + TRAINING / VALIDATION LOSS
-#    A random forest has no epochs, so "loss" is tracked as multi-class log loss
-#    while the forest grows tree by tree (warm_start). Falling curves that
-#    flatten = the forest has enough trees; a big gap = overfitting.
-#    Class weights compensate for the very few running windows in GeoLife.
-# =============================================================================
+# Model training and loss
 STEP, MAX_TREES = 10, 200
 _classes = np.array(sorted(y_train.unique()))
 class_weights = dict(zip(_classes, compute_class_weight("balanced", classes=_classes, y=y_train)))
@@ -387,10 +380,10 @@ for n_trees in range(STEP, MAX_TREES + 1, STEP):
     tree_counts.append(n_trees)
 
 print(f"\nFinal train loss: {train_loss[-1]:.4f} | validation loss: {val_loss[-1]:.4f}")
-plot_loss(tree_counts, train_loss, val_loss)                       # -> training_validation_loss.png
+plot_loss(tree_counts, train_loss, val_loss)
 
 
-# 6. TEST ON HELD-OUT GEOLIFE DATA  
+# Evaluation on GeoLife test set
 pred_test = rf.predict(X_test)
 report(y_test, pred_test, "GeoLife test set")
 plot_confusion(y_test, pred_test, "GeoLife test set", "geolife_confusion_matrix.png")
@@ -405,8 +398,7 @@ ax.grid(axis="y", visible=False)
 save(fig, "feature_importance.png")
 
 
-# 7. APPLY TO THE GROUP DATASET 
-
+# Evaluation on group dataset
 X_group, y_group = group[FEATURES], group[TARGET]
 pred_group = rf.predict(X_group)
 proba_group = rf.predict_proba(X_group)
@@ -415,8 +407,8 @@ report(y_group, pred_group, "Group test set")
 plot_confusion(y_group, pred_group, "Group test set", "confusion_matrix.png")
 plot_class_metrics(y_group, pred_group, "Group test set", "class_metrics.png")
 plot_counts(y_group, pred_group, "Group test set", "activity_counts.png")
-plot_confidence(proba_group, pred_group)                          
-plot_actual_vs_pred_strip(y_group.to_numpy(), pred_group)         
+plot_confidence(proba_group, pred_group)
+plot_actual_vs_pred_strip(y_group.to_numpy(), pred_group)
 
 
 results = group[["activity_id", "user_id", TARGET]].rename(columns={TARGET: "actual"})
@@ -431,12 +423,49 @@ print("\nAccuracy per group member:")
 print(results.groupby("user_id")["correct"].mean().round(3))
 
 
-#8. SAVE ENCRYPTED OUTPUTS (model + predictions)
+# Evaluation report
+def eval_block(y_true, y_pred):
+    return {
+        "n_rows": int(len(y_true)),
+        "accuracy": round(float(accuracy_score(y_true, y_pred)), 4),
+        "macro_f1": round(float(f1_score(y_true, y_pred, labels=ALL_CLASSES, average="macro", zero_division=0)), 4),
+        "per_class": classification_report(y_true, y_pred, labels=ALL_CLASSES, zero_division=0, output_dict=True),
+        "confusion_matrix": {
+            "labels_rows_true_cols_predicted": ALL_CLASSES,
+            "matrix": confusion_matrix(y_true, y_pred, labels=ALL_CLASSES).tolist(),
+        },
+    }
 
+
+evaluation_report = {
+    "model": "RandomForestClassifier",
+    "features": FEATURES,
+    "hyperparameters": {"n_estimators": int(MAX_TREES), "max_depth": 20, "min_samples_leaf": 3,
+                        "class_weight": {k: round(float(v), 2) for k, v in class_weights.items()},
+                        "random_state": SEED},
+    "split_rows": {"train": int(len(train)), "validation": int(len(val)), "test": int(len(test))},
+    "loss": {"final_training_log_loss": round(float(train_loss[-1]), 4),
+             "final_validation_log_loss": round(float(val_loss[-1]), 4)},
+    "geolife_test": eval_block(y_test, pred_test),
+    "group_dataset": {**eval_block(y_group, pred_group),
+                      "accuracy_per_user": {str(k): round(float(v), 3)
+                                            for k, v in results.groupby("user_id")["correct"].mean().items()}},
+}
+(OUT_DIR / "classification_report.txt").write_text("\n".join(report_texts), encoding="utf-8")
+report_bytes = json.dumps(evaluation_report, indent=2).encode()
+if ENCRYPT_REPORT:
+    write_atomic(OUT_DIR / "evaluation_report.json.enc", encrypt_bytes(report_bytes, PASSWORD))
+    print("[crypto] Saved encrypted evaluation_report.json.enc")
+else:
+    (OUT_DIR / "evaluation_report.json").write_bytes(report_bytes)
+    print("Saved evaluation_report.json")
+
+
+# Save encrypted outputs
 save_encrypted_model(rf, OUT_DIR / "random_forest_model.joblib.enc", PASSWORD)
 save_encrypted_df(results, OUT_DIR / "group_predictions.csv.enc", PASSWORD)
 
-#To read them back later (you will be asked for the same password):
 
 print("\nDone. Figures and encrypted files are in:", OUT_DIR)
+
 
