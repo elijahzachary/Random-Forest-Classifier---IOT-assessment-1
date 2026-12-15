@@ -1,1 +1,1 @@
-This repository does not contain the Geolife file dataset that was used for training and testing the data due to the file size being too large. The Kaggle link will be referenced in the presentation slides.
+The public dataset is too big to submit using the GitHub website. Once the files are received, either put geolife_public_dataset_final.csv and Group_Dataset.csv in the same folder as Random_Forest_Classifier_Final.py.
