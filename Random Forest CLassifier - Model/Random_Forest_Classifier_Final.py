@@ -34,6 +34,7 @@ OUT_DIR = BASE_DIR / "outputs"
 OUT_DIR.mkdir(exist_ok=True)
 
 ENCRYPT_REPORT = False
+ENCRYPT_PREDICTIONS = False
 REENCRYPT = False
 
 FEATURES = [
@@ -463,9 +464,11 @@ else:
 
 # Save encrypted outputs
 save_encrypted_model(rf, OUT_DIR / "random_forest_model.joblib.enc", PASSWORD)
-save_encrypted_df(results, OUT_DIR / "group_predictions.csv.enc", PASSWORD)
+if ENCRYPT_PREDICTIONS:
+    save_encrypted_df(results, OUT_DIR / "group_predictions.csv.enc", PASSWORD)
+else:
+    results.to_csv(OUT_DIR / "group_predictions.csv", index=False)
+    print("Saved group_predictions.csv")
 
 
 print("\nDone. Figures and encrypted files are in:", OUT_DIR)
-
-
