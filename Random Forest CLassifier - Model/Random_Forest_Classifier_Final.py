@@ -1,21 +1,4 @@
-"""
-Human Activity Recognition (walking / running / cycling) with a Random Forest
------------------------------------------------------------------------------
-Train + test on the public GeoLife dataset, then apply the model to the group's
-own dataset.
 
-Encryption: password-based. Encrypted .enc COPIES of the CSVs are created next to
-the originals (originals are never modified or deleted). The password is typed at
-runtime, never stored or hard-coded; a key is derived from it with scrypt + a random
-per-file salt, and files are encrypted/authenticated with Fernet (AES-128-CBC +
-HMAC-SHA256). Data is decrypted in memory only. A wrong password or a damaged file
-stops the script with a clear error.
-
-Install once (Anaconda prompt / Spyder console):
-    pip install cryptography scikit-learn pandas matplotlib joblib
-
-Put this script in the same folder as the two CSV files, then press Run in Spyder.
-"""
 
 import base64
 import getpass
