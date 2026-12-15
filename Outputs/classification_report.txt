@@ -24,7 +24,7 @@ true_cycling          5629             0          1428
 true_running             8             0             6
 true_walking           502             0         11598
 
-===== Group test set =====
+ Group test set:
 Accuracy: 0.9200  (23/25 correct)
 
 Precision / Recall / F1 (averaged):
