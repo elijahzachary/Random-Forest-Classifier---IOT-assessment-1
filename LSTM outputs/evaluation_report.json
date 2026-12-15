@@ -1,0 +1,59 @@
+{
+  "classes": [
+    "cycling",
+    "running",
+    "walking"
+  ],
+  "sequence_length": 5,
+  "test_rows": 25,
+  "classification_report": {
+    "cycling": {
+      "precision": 0.8333333333333334,
+      "recall": 1.0,
+      "f1-score": 0.9090909090909091,
+      "support": 10.0
+    },
+    "running": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1-score": 0.0,
+      "support": 2.0
+    },
+    "walking": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 13.0
+    },
+    "accuracy": 0.92,
+    "macro avg": {
+      "precision": 0.6111111111111112,
+      "recall": 0.6666666666666666,
+      "f1-score": 0.6363636363636364,
+      "support": 25.0
+    },
+    "weighted avg": {
+      "precision": 0.8533333333333334,
+      "recall": 0.92,
+      "f1-score": 0.8836363636363636,
+      "support": 25.0
+    }
+  },
+  "confusion_matrix_true_rows_predicted_columns": [
+    [
+      10,
+      0,
+      0
+    ],
+    [
+      2,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      13
+    ]
+  ]
+}
